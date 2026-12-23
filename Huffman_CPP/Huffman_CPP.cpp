@@ -165,7 +165,7 @@ int main()
     FILE* fp = fopen(fName, "rb");
     if (!fp) throw "fopen error";
 
-    size_t totalBytes = 0;
+    uint64_t totalBytes = 0;
     uint32_t bytesToWrite = 0;
     unsigned char tailLen = 0;
 
@@ -236,7 +236,23 @@ int main()
 
     totalBytes += totalTailBytes;
 
-    // TODO: записать в файл totalBytes, fileTailLen
+    if (fseek(outFp, 256 * 8, SEEK_SET))
+    {
+        fclose(outFp);
+        throw "fseek error";
+    }
+    if (fwrite(&totalBytes, 8, 1, outFp) < 1)
+    {
+        fclose(outFp);
+        fclose(fp);
+        throw "writing error";
+    }
+    if (fwrite(&fileTailLen, 1, 1, outFp) < 1)
+    {
+        fclose(outFp);
+        fclose(fp);
+        throw "writing error";
+    }
 
     fclose(fp);
     fclose(outFp);
