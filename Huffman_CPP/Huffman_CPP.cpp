@@ -24,6 +24,7 @@ uint16_t workingTree[256] = {};
 code codeTable[256] = {};
 
 char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
+char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
 
 void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
 {
@@ -55,7 +56,7 @@ int main()
 {
     FILE* fp = fopen(fName, "rb");
 
-    if (fp == nullptr) throw "fopen error";
+    if (!fp) throw "fopen error";
     
     size_t bc = fread(inpBuffer, 1, 65536, fp);
     while (bc)
@@ -68,10 +69,10 @@ int main()
         bc = fread(inpBuffer, 1, 65536, fp);
     }
 
-    fclose(fp);
+    fclose(fp); // закрываем для безопасности
     
     uint16_t treeLen = 0;
-    for (int i = 0; i < 256; i++)
+    for (int i = 0; i < 256; i++) // инициализируем рабочий массив листьями
     {
         if (counTable[i] > 0)
         {
@@ -88,7 +89,7 @@ int main()
 
     uint16_t treeCount = treeLen;
 
-    while (treeLen > 1)
+    while (treeLen > 1) // строим дерево
     {
         unsigned char curMin1 = 0;
         unsigned char curMin2 = 1;
@@ -106,7 +107,7 @@ int main()
             }
         }
 
-        graphSpace[treeCount] = point();
+        graphSpace[treeCount] = point(); // объединение вершин в новую
 
         graphSpace[treeCount].isLeaf = 0;
         graphSpace[treeCount].frequency = graphSpace[workingTree[curMin1]].frequency + graphSpace[workingTree[curMin2]].frequency;
@@ -120,9 +121,9 @@ int main()
             curMin1 = tmp;
         }
 
-        workingTree[curMin1] = treeCount;
+        workingTree[curMin1] = treeCount; // добавляем новую вершину в рабочий массив
 
-        for (int i = curMin2 + 1; i < treeLen; i++)
+        for (int i = curMin2 + 1; i < treeLen; i++) // удаляем лишнюю вершину из рабочего массива
         {
             workingTree[i - 1] = workingTree[i];
         }
@@ -133,7 +134,7 @@ int main()
 
     if (treeCount > 1)
     {
-        rec(graphSpace[workingTree[0]].leftPoint, 0, 0, 0);
+        rec(graphSpace[workingTree[0]].leftPoint, 0, 0, 0); // строим коды, обходя дерево
         rec(graphSpace[workingTree[0]].rightPoint, 0, 0, 1);
     }
     else if (treeCount == 1)
@@ -146,5 +147,97 @@ int main()
         throw "empty file!";
     }
 
+    FILE* outFp = fopen(outFName, "wb");
+    if (!outFp) throw "out fopen error";
 
+    if (fwrite(codeTable, sizeof(code), 256, outFp) < 256)
+    {
+        fclose(outFp);
+        throw "codeTable serialization failure";
+    }
+
+    if (fseek(outFp, 9, SEEK_CUR)) // резерв 8 байт на длину файла в байтах и 1 байт на длину хвоста в битах
+    {
+        fclose(outFp);
+        throw "fseek error";
+    }
+
+    FILE* fp = fopen(fName, "rb");
+    if (!fp) throw "fopen error";
+
+    size_t totalBytes = 0;
+    uint32_t bytesToWrite = 0;
+    unsigned char tailLen = 0;
+
+    bc = fread(inpBuffer, 1, 65536, fp);
+    uint64_t codeBuffer = 0;
+    while (bc)
+    {
+        for (int i = 0; i < bc; i++)
+        {
+            tailLen += codeTable[inpBuffer[i]]._codeLen;
+            codeBuffer |= ((uint64_t)codeTable[inpBuffer[i]]._code << (64 - tailLen));
+
+            if (bytesToWrite >= 65536) // если буфер заполнен - сливаем в файл
+            {
+                if (fwrite(outBuffer, 1, 65536, outFp) < 65536)
+                {
+                    fclose(outFp);
+                    fclose(fp);
+                    throw "writing error";
+                }
+
+                totalBytes += bytesToWrite;
+                bytesToWrite = 0;
+            }
+            
+            if (tailLen >= 32) // если набралось 4 полных байта кодов - пишем в буфер
+            {
+                tailLen -= 32;
+
+                uint32_t temp = (uint32_t)(codeBuffer >> 32);
+
+                outBuffer[bytesToWrite++] = (temp >> 24) & 0xFF;
+                outBuffer[bytesToWrite++] = (temp >> 16) & 0xFF;
+                outBuffer[bytesToWrite++] = (temp >> 8) & 0xFF;
+                outBuffer[bytesToWrite++] = temp & 0xFF;
+
+                codeBuffer <<= 32;
+            }
+        }
+
+        bc = fread(inpBuffer, 1, 65536, fp);
+    }
+
+    if (fwrite(outBuffer, 1, bytesToWrite, outFp) < bytesToWrite) // дописываем буфер в файл
+    {
+        fclose(outFp);
+        fclose(fp);
+        throw "writing error";
+    }
+
+    totalBytes += bytesToWrite;
+
+    unsigned char fileTailLen = tailLen % 8;
+    unsigned char lastBytes = tailLen / 8;
+    unsigned char totalTailBytes = lastBytes + (fileTailLen ? 1 : 0);
+
+    for (int i = 0; i < totalTailBytes; i++) // дописываем codeBuffer в файл
+    {
+        unsigned char byte = (codeBuffer >> (56 - i * 8)) & 0xFF;
+
+        if (fwrite(&byte, 1, 1, outFp) < 1)
+        {
+            fclose(outFp);
+            fclose(fp);
+            throw "writing error";
+        }
+    }
+
+    totalBytes += totalTailBytes;
+
+    // TODO: записать в файл totalBytes, fileTailLen
+
+    fclose(fp);
+    fclose(outFp);
 }
