@@ -27,7 +27,10 @@ char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
 
 void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
 {
-    if (point < 0 || point >= 1024) throw "rec error: incorrect point index";
+    if (point >= 1024)
+    {
+        throw "rec error: incorrect point index";
+    }
 
     cod <<= 1;
     codeLen++;
@@ -51,6 +54,8 @@ void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
 int main()
 {
     FILE* fp = fopen(fName, "rb");
+
+    if (fp == nullptr) throw "fopen error";
     
     size_t bc = fread(inpBuffer, 1, 65536, fp);
     while (bc)
@@ -62,6 +67,8 @@ int main()
 
         bc = fread(inpBuffer, 1, 65536, fp);
     }
+
+    fclose(fp);
     
     uint16_t treeLen = 0;
     for (int i = 0; i < 256; i++)
@@ -124,6 +131,20 @@ int main()
         treeCount++;
     }
 
-    rec(graphSpace[workingTree[0]].leftPoint, 0, 0, 0);
-    rec(graphSpace[workingTree[0]].rightPoint, 0, 0, 1);
+    if (treeCount > 1)
+    {
+        rec(graphSpace[workingTree[0]].leftPoint, 0, 0, 0);
+        rec(graphSpace[workingTree[0]].rightPoint, 0, 0, 1);
+    }
+    else if (treeCount == 1)
+    {
+        codeTable[graphSpace[0].symbol]._code = 1;
+        codeTable[graphSpace[0].symbol]._codeLen = 1;
+    }
+    else if (treeCount == 0)
+    {
+        throw "empty file!";
+    }
+
+
 }
