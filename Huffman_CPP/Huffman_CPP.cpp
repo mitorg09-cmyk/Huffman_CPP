@@ -17,8 +17,15 @@ struct code
     unsigned char _codeLen;
 };
 
+struct revCode
+{
+    unsigned char _symbol;
+    unsigned char _len;
+};
+
 unsigned char inpBuffer[65536];
 unsigned char outBuffer[65536];
+revCode reversTable[65536];
 point graphSpace[1024] = {};
 size_t counTable[256] = {};
 uint16_t workingTree[256] = {};
@@ -26,6 +33,8 @@ code codeTable[256] = {};
 
 char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
 char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
+char cprsdFName[256] = { 'o','u','t','f','i','l','e','.','b','i','n',0 };
+char dcmprsdFName[256] = { 'd','c','m','p','r','s','d','f','i','l','e','.','t','x','t',0 };
 
 void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
 {
@@ -270,4 +279,43 @@ void compress(char* inpFName, char* _outFName) // считает частоты,
 
     fclose(fp);
     fclose(outFp);
+}
+
+void decompress(char *IFName, char *OFName)
+{
+    uint64_t totalBytes = 0;
+    unsigned char totalFileTailLen = 0;
+
+    FILE* fp = fopen(IFName, "rb");
+    if (!fp) throw "fopen error from dcpmrs";
+
+    if (fread(codeTable, 8, 256, fp) < 256)
+    {
+        fclose(fp);
+        throw "codeTable read error";
+    }
+
+    if (fread(&totalBytes, 8, 1, fp) != 1)
+    {
+        fclose(fp);
+        throw "totalBytes read error";
+    }
+
+    if (fread(&totalFileTailLen, 1, 1, fp) != 1)
+    {
+        fclose(fp);
+        throw "totalFileTailLen read error";
+    }
+
+    for (int i = 0; i < 265; i++) // заполняем reversTable
+    {
+        if (codeTable[i]._codeLen > 0)
+        {
+            for (;;/*todo*/) // пройтись по всем 16 значным кодам, префиксом которых является codeTable[i]._code
+            {
+                reversTable[1/*todo*/]._len = codeTable[i]._codeLen;
+                reversTable[1/*todo*/]._symbol = i;
+            }
+        }
+    }
 }
