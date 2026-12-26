@@ -23,6 +23,12 @@ struct revCode
     unsigned char _len;
 };
 
+struct longCode
+{
+    uint32_t _zeroCode;
+    uint32_t _oneCode;
+};
+
 unsigned char inpBuffer[65536];
 unsigned char outBuffer[65536];
 revCode reversTable[65536];
@@ -30,6 +36,7 @@ point graphSpace[1024] = {};
 size_t counTable[256] = {};
 uint16_t workingTree[256] = {};
 code codeTable[256] = {};
+longCode longCodesPerWidth[16] = {};
 
 char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
 char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
@@ -307,15 +314,35 @@ void decompress(char *IFName, char *OFName)
         throw "totalFileTailLen read error";
     }
 
-    for (int i = 0; i < 265; i++) // заполняем reversTable
+    unsigned char cl = 0;
+    uint32_t c = 0;
+    char shift = 0;
+    uint16_t finish = 0;
+    for (int i = 0; i < 256; i++) // заполняем reversTable (65536 элементов)
     {
         if (codeTable[i]._codeLen > 0)
         {
-            for (;;/*todo*/) // пройтись по всем 16 значным кодам, префиксом которых является codeTable[i]._code
+            cl = codeTable[i]._codeLen;
+            c = codeTable[i]._code;
+            shift = 16 - cl;
+
+            if (shift >= 0)
             {
-                reversTable[1/*todo*/]._len = codeTable[i]._codeLen;
-                reversTable[1/*todo*/]._symbol = i;
+                finish = (c << shift) | ((1 << shift) - 1);
+                for (uint16_t ix = c << shift; ix <= finish; ix++) // пройтись по всем 16 значным кодам, префиксом которых является codeTable[i]._code
+                {
+                    reversTable[ix]._len = codeTable[i]._codeLen; // byte
+                    reversTable[ix]._symbol = i; // byte
+                }
+            }
+            else
+            {
+                uint16_t ix = c >> (-shift);
+                reversTable[ix]._len = codeTable[i]._codeLen /* >16 */; // byte
+                reversTable[ix]._symbol = i; // byte
             }
         }
     }
+
+    //todo: заполнить longCodesPerWidth
 }
