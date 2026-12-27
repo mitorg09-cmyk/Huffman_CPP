@@ -25,8 +25,9 @@ struct revCode
 
 struct longCode
 {
-    uint32_t _zeroCode;
-    uint32_t _oneCode;
+    uint32_t *_code;
+    unsigned char _len;
+    unsigned char *_symbol;
 };
 
 unsigned char inpBuffer[65536];
@@ -42,6 +43,9 @@ char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
 char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
 char cprsdFName[256] = { 'o','u','t','f','i','l','e','.','b','i','n',0 };
 char dcmprsdFName[256] = { 'd','c','m','p','r','s','d','f','i','l','e','.','t','x','t',0 };
+
+void compress(char* inpFName, char* _outFName);
+void decompress(char* IFName, char* OFName);
 
 void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
 {
@@ -79,6 +83,22 @@ int main()
     {
         std::cerr << msg << std::endl;
         return 1;
+    }
+
+    try
+    {
+        decompress(outFName, dcmprsdFName);
+    }
+    catch (const char* msg)
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            delete[] longCodesPerWidth[i]._code;
+            delete[] longCodesPerWidth[i]._symbol;
+        }
+
+        std::cerr << msg << std::endl;
+        return 2;
     }
 }
 
@@ -328,8 +348,8 @@ void decompress(char *IFName, char *OFName)
 
             if (shift >= 0)
             {
-                finish = (c << shift) | ((1 << shift) - 1);
-                for (uint16_t ix = c << shift; ix <= finish; ix++) // пройтись по всем 16 значным кодам, префиксом которых является codeTable[i]._code
+                finish = (uint16_t)(c << shift) | (uint16_t)((1 << shift) - 1);
+                for (uint32_t ix = c << shift; ix <= finish; ix++) // пройтись по всем 16 значным кодам, префиксом которых является codeTable[i]._code
                 {
                     reversTable[ix]._len = codeTable[i]._codeLen; // byte
                     reversTable[ix]._symbol = i; // byte
@@ -344,5 +364,153 @@ void decompress(char *IFName, char *OFName)
         }
     }
 
-    //todo: заполнить longCodesPerWidth
+    unsigned char longCodesCount[16] = {};
+    for (int i = 0; i < 256; i++)
+    {
+        if (codeTable[i]._codeLen > 16)
+        {
+            unsigned char ix = codeTable[i]._codeLen - 17;
+            longCodesCount[ix]++;
+        }
+    }
+
+    for (int i = 0; i < 16; i++)
+    {
+        if (longCodesCount[i])
+        {
+            longCodesPerWidth[i]._code = new uint32_t[longCodesCount[i]];
+            longCodesPerWidth[i]._symbol = new unsigned char[longCodesCount[i]];
+            longCodesPerWidth[i]._len = 0;
+        }
+    }
+
+    for (int i = 0; i < 256; i++)
+    {
+        if (codeTable[i]._codeLen > 16)
+        {
+            unsigned char ix = codeTable[i]._codeLen - 17;
+
+            longCodesPerWidth[ix]._code[longCodesPerWidth[ix]._len] = codeTable[i]._code;
+            longCodesPerWidth[ix]._symbol[longCodesPerWidth[ix]._len] = i;
+            longCodesPerWidth[ix]._len++;
+        }
+    }
+
+    FILE* ofp = fopen(OFName, "wb");
+    if (!ofp) throw "fopen error from dcpmrs";
+
+    uint64_t totalBits;
+    if (totalFileTailLen > 0) {
+        totalBits = (totalBytes - 1) * 8 + totalFileTailLen;
+    }
+    else {
+        totalBits = totalBytes * 8;
+    }
+    uint32_t charsToWrite = 0;
+    size_t bc = fread(inpBuffer, 1, 65536, fp);
+    if (!bc)
+    {
+        fclose(ofp);
+        fclose(fp);
+        throw "file problem!";
+    }
+    uint64_t codeBuffer = 0;
+    unsigned char k = 0;
+    while (totalBits)
+    {
+        for (int i = 0; (i < bc || !bc) && totalBits > 0;)
+        {
+            if (k < 32)
+            {
+                codeBuffer |= ((uint64_t)inpBuffer[i]) << (56 - k);
+                codeBuffer |= ((uint64_t)inpBuffer[i + 1]) << (48 - k);
+                codeBuffer |= ((uint64_t)inpBuffer[i + 2]) << (40 - k);
+                codeBuffer |= ((uint64_t)inpBuffer[i + 3]) << (32 - k);
+                k += 32;
+                i += 4;
+            }
+
+            if (charsToWrite >= 65536) // если буфер заполнен - сливаем в файл
+            {
+                if (fwrite(outBuffer, 1, 65536, ofp) < 65536)
+                {
+                    fclose(ofp);
+                    fclose(fp);
+                    throw "writing error from dcmprs";
+                }
+                charsToWrite = 0;
+            }
+
+            uint16_t revIx = (uint16_t)(codeBuffer >> 48);
+            if (reversTable[revIx]._len <= 16)
+            {
+                if (reversTable[revIx]._len <= 0)
+                {
+                    fclose(ofp);
+                    fclose(fp);
+                    throw "corrupt reverse table!";
+                }
+
+                outBuffer[charsToWrite] = reversTable[revIx]._symbol;
+                charsToWrite++;
+                codeBuffer <<= reversTable[revIx]._len;
+                k -= reversTable[revIx]._len;
+                totalBits -= reversTable[revIx]._len;
+            }
+            else
+            {
+                uint16_t longSuffix = (uint16_t)(codeBuffer & 0x0000ffff00000000) >> 32;
+                bool found = 0;
+                for (unsigned char n = 0; n < 16; n++)
+                {
+                    uint32_t tmpCode = (uint32_t)revIx << 16;
+                    tmpCode |= longSuffix & ~(65535 >> (n + 1));
+                    tmpCode >>= 16 - n - 1;
+                    if (longCodesPerWidth[n]._len > 0 && longCodesPerWidth[n]._code)
+                    {
+                        for (unsigned char j = 0; j < longCodesPerWidth[n]._len; j++)
+                        {
+                            if (longCodesPerWidth[n]._code[j] == tmpCode)
+                            {
+                                outBuffer[charsToWrite] = longCodesPerWidth[n]._symbol[j];
+                                charsToWrite++;
+                                codeBuffer <<= 16 + n + 1;
+                                k -= 16 + n + 1;
+                                totalBits -= 16 + n + 1;
+
+                                found = 1;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (found) break;
+                }
+            }
+        }
+
+        bc = fread(inpBuffer, 1, 65536, fp);
+    }
+
+    std::cout << "DEBUG: " << charsToWrite << std::endl;
+    if (fwrite(outBuffer, 1, charsToWrite, ofp) < charsToWrite) // дописываем буфер в файл
+    {
+        fclose(ofp);
+        fclose(fp);
+        throw "writing error";
+    }
+
+    std::cout << "DEBUG: bits = " << totalBits << std::endl;
+    std::cout << "DEBUG: k = " << (int)k << std::endl;
+
+    fclose(ofp);
+    fclose(fp);
+
+    //
+
+    for (int i = 0; i < 16; i++)
+    {
+        delete[] longCodesPerWidth[i]._code;
+        delete[] longCodesPerWidth[i]._symbol;
+    }
 }
