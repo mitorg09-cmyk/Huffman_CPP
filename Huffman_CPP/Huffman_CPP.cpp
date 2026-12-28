@@ -101,7 +101,7 @@ int main(int argc, char* argv[])
         if (compressMode)
             compress(inpName, outName);
         else
-            decompress(outName, "error_testing.txt");
+            decompress(outName, outName);
         /*for (int i = 0; i < 256; i++)
         {
             std::cout << (int)counTable[i] << "        " << (int)codeTable[i]._codeLen << "      " << codeTable[i]._code << "       " << (char)i << std::endl;
