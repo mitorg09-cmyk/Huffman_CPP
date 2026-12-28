@@ -489,7 +489,7 @@ void decompress(const char *IFName, const char *OFName)
                             if (longCodesPerWidth[n]._code[j] == tmpCode)
                             {
                                 outBuffer[charsToWrite] = longCodesPerWidth[n]._symbol[j];
-                                std::cout << longCodesPerWidth[n]._symbol[j] << std::endl;
+                                //std::cout << longCodesPerWidth[n]._symbol[j] << std::endl;
                                 charsToWrite++;
                                 codeBuffer <<= 16 + n + 1;
                                 k -= 16 + n + 1;
@@ -509,7 +509,7 @@ void decompress(const char *IFName, const char *OFName)
         bc = fread(inpBuffer, 1, 65536, fp);
     }
 
-    std::cout << "DEBUG: " << charsToWrite << std::endl;
+    //std::cout << "DEBUG: " << charsToWrite << std::endl;
     if (fwrite(outBuffer, 1, charsToWrite, ofp) < charsToWrite) // дописываем буфер в файл
     {
         fclose(ofp);
@@ -517,8 +517,8 @@ void decompress(const char *IFName, const char *OFName)
         throw "writing error";
     }
 
-    std::cout << "DEBUG: bits = " << totalBits << std::endl;
-    std::cout << "DEBUG: k = " << (int)k << std::endl;
+    //std::cout << "DEBUG: bits = " << totalBits << std::endl;
+    //std::cout << "DEBUG: k = " << (int)k << std::endl;
 
     fclose(ofp);
     fclose(fp);
