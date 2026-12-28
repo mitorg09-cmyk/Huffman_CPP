@@ -44,8 +44,8 @@ longCode longCodesPerWidth[16] = {};
 //char cprsdFName[256] = { 'o','u','t','f','i','l','e','.','b','i','n',0 };
 //char dcmprsdFName[256] = { 'd','c','m','p','r','s','d','f','i','l','e','.','t','x','t',0 };
 
-void compress(char* inpFName, char* _outFName);
-void decompress(char* IFName, char* OFName);
+void compress(const char* inpFName, const char* _outFName);
+void decompress(const char* IFName, const char* OFName);
 
 void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
 {
@@ -98,10 +98,14 @@ int main(int argc, char* argv[])
 
     try
     {
-        if (compressMode)
+        /*if (compressMode)*/
             compress(inpName, outName);
-        else
-            decompress(inpName, outName);
+        /*else*/
+            decompress(outName, "error_testing.txt");
+        /*for (int i = 0; i < 256; i++)
+        {
+            std::cout << (int)counTable[i] << "        " << (int)codeTable[i]._codeLen << "      " << codeTable[i]._code << "       " << (char)i << std::endl;
+        }*/
     }
     catch (const char* msg)
     {
@@ -112,7 +116,7 @@ int main(int argc, char* argv[])
     return 0;
 }
 
-void compress(char *inpFName, char *_outFName) // считает частоты, строит двоичное дерево, находит коды, сжимает
+void compress(const char *inpFName, const char *_outFName) // считает частоты, строит двоичное дерево, находит коды, сжимает
 {
     FILE* fp = fopen(inpFName, "rb");
 
@@ -318,7 +322,7 @@ void compress(char *inpFName, char *_outFName) // считает частоты,
     fclose(outFp);
 }
 
-void decompress(char *IFName, char *OFName)
+void decompress(const char *IFName, const char *OFName)
 {
     uint64_t totalBytes = 0;
     unsigned char totalFileTailLen = 0;
@@ -462,6 +466,7 @@ void decompress(char *IFName, char *OFName)
                 }
 
                 outBuffer[charsToWrite] = reversTable[revIx]._symbol;
+                //std::cout << reversTable[revIx]._symbol << std::endl; //DEBUG
                 charsToWrite++;
                 codeBuffer <<= reversTable[revIx]._len;
                 k -= reversTable[revIx]._len;
@@ -469,7 +474,8 @@ void decompress(char *IFName, char *OFName)
             }
             else
             {
-                uint16_t longSuffix = (uint16_t)(codeBuffer & 0x0000ffff00000000) >> 32;
+                //std::cout << "ERRR " << (int)reversTable[revIx]._len << " ???" << std::endl; //DEBUG
+                uint16_t longSuffix = (uint16_t)((codeBuffer & 0x0000ffff00000000) >> 32);
                 bool found = 0;
                 for (unsigned char n = 0; n < 16; n++)
                 {
@@ -483,6 +489,7 @@ void decompress(char *IFName, char *OFName)
                             if (longCodesPerWidth[n]._code[j] == tmpCode)
                             {
                                 outBuffer[charsToWrite] = longCodesPerWidth[n]._symbol[j];
+                                std::cout << longCodesPerWidth[n]._symbol[j] << std::endl;
                                 charsToWrite++;
                                 codeBuffer <<= 16 + n + 1;
                                 k -= 16 + n + 1;
