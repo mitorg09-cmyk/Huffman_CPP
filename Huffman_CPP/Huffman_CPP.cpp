@@ -38,6 +38,7 @@ size_t counTable[256] = {};
 uint16_t workingTree[256] = {};
 code codeTable[256] = {};
 longCode longCodesPerWidth[16] = {};
+unsigned char codeTableEffectiveLenth = 0;
 
 //char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
 //char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
@@ -70,6 +71,7 @@ void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
     {
         codeTable[graphSpace[point].symbol]._code = cod;
         codeTable[graphSpace[point].symbol]._codeLen = codeLen;
+        codeTableEffectiveLenth++;
     }
 }
 
@@ -214,11 +216,34 @@ void compress(const char *inpFName, const char *_outFName) // считает ч�
     FILE* outFp = fopen(_outFName, "wb");
     if (!outFp) throw "out fopen error";
 
-    if (fwrite(codeTable, sizeof(code), 256, outFp) < 256)
+    if (fwrite(&codeTableEffectiveLenth, 1, 1, outFp) != 1)
     {
         fclose(outFp);
         throw "codeTable serialization failure";
     }
+    for (int p = 0; p < 256; p++)
+    {
+        if (codeTable[p]._code && codeTable[p]._codeLen)
+        {
+            unsigned char ch = (unsigned char)p;
+            if (fwrite(codeTable + p, sizeof(code), 1, outFp) != 1)
+            {
+                fclose(outFp);
+                throw "codeTable serialization failure";
+            }
+            if (fwrite(&ch, 1, 1, outFp) != 1)
+            {
+                fclose(outFp);
+                throw "codeTable serialization failure";
+            }
+        }
+    }
+
+    /*if (fwrite(codeTable, sizeof(code), 256, outFp) < 256)
+    {
+        fclose(outFp);
+        throw "codeTable serialization failure";
+    }*/
 
     if (fseek(outFp, 9, SEEK_CUR)) // резерв 8 байт на длину файла в байтах и 1 байт на длину хвоста в битах
     {
@@ -326,14 +351,38 @@ void decompress(const char *IFName, const char *OFName)
 {
     uint64_t totalBytes = 0;
     unsigned char totalFileTailLen = 0;
+    unsigned char effectiveLen = 0;
 
     FILE* fp = fopen(IFName, "rb");
     if (!fp) throw "I fopen error from dcpmrs";
 
-    if (fread(codeTable, 8, 256, fp) < 256)
+    /*if (fread(codeTable, 8, 256, fp) < 256)
     {
         fclose(fp);
         throw "codeTable read error";
+    }*/
+
+    if (fread(&effectiveLen, 1, 1, fp) != 1)
+    {
+        fclose(fp);
+        throw "codeTable read error";
+    }
+
+    for (int p = 0; p < effectiveLen; p++)
+    {
+        code tmpCode = {};
+        unsigned char ch = 0;
+        if (fread(&tmpCode, 8, 1, fp) != 1)
+        {
+            fclose(fp);
+            throw "codeTable read error";
+        }
+        if (fread(&ch, 1, 1, fp) != 1)
+        {
+            fclose(fp);
+            throw "codeTable read error";
+        }
+        codeTable[ch] = tmpCode;
     }
 
     if (fread(&totalBytes, 8, 1, fp) != 1)
