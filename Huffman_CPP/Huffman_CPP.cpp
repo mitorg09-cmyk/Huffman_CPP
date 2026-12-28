@@ -39,10 +39,10 @@ uint16_t workingTree[256] = {};
 code codeTable[256] = {};
 longCode longCodesPerWidth[16] = {};
 
-char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
-char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
-char cprsdFName[256] = { 'o','u','t','f','i','l','e','.','b','i','n',0 };
-char dcmprsdFName[256] = { 'd','c','m','p','r','s','d','f','i','l','e','.','t','x','t',0 };
+//char fName[256] = { 'f','i','l','e','.','t','x','t',0 };
+//char outFName[256] = {'o','u','t','f','i','l','e','.','b','i','n',0 };
+//char cprsdFName[256] = { 'o','u','t','f','i','l','e','.','b','i','n',0 };
+//char dcmprsdFName[256] = { 'd','c','m','p','r','s','d','f','i','l','e','.','t','x','t',0 };
 
 void compress(char* inpFName, char* _outFName);
 void decompress(char* IFName, char* OFName);
@@ -73,36 +73,46 @@ void rec(uint16_t point, uint32_t cod, unsigned char codeLen, bool l_r)
     }
 }
 
-int main()
+int main(int argc, char* argv[])
 {
-    try
+    // argv[0] — имя самой программы, поэтому полезных аргументов три: argv[1..3]
+    if (argc != 4)
     {
-        compress(fName, outFName);
+        std::cerr << "Usage: Huffman_CPP <input> <output> <mode: 1-compress, 0-decompress>" << std::endl;
+        return 1;
     }
-    catch (const char *msg)
+
+    char *inpName = argv[1];
+    char *outName = argv[2];
+
+    bool compressMode;
+    if (argv[3][0] == '1')
+        compressMode = true;
+    else if (argv[3][0] == '0')
+        compressMode = false;
+    else
     {
-        std::cerr << msg << std::endl;
+        std::cerr << "Mode must be 1 (compress) or 0 (decompress)" << std::endl;
         return 1;
     }
 
     try
     {
-        decompress(outFName, dcmprsdFName);
+        if (compressMode)
+            compress(inpName, outName);
+        else
+            decompress(inpName, outName);
     }
     catch (const char* msg)
     {
-        for (int i = 0; i < 16; i++)
-        {
-            delete[] longCodesPerWidth[i]._code;
-            delete[] longCodesPerWidth[i]._symbol;
-        }
-
         std::cerr << msg << std::endl;
-        return 2;
+        return 1;
     }
+
+    return 0;
 }
 
-void compress(char* inpFName, char* _outFName) // считает частоты, строит двоичное дерево, находит коды, сжимает
+void compress(char *inpFName, char *_outFName) // считает частоты, строит двоичное дерево, находит коды, сжимает
 {
     FILE* fp = fopen(inpFName, "rb");
 
