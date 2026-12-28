@@ -98,9 +98,9 @@ int main(int argc, char* argv[])
 
     try
     {
-        /*if (compressMode)*/
+        if (compressMode)
             compress(inpName, outName);
-        /*else*/
+        else
             decompress(outName, "error_testing.txt");
         /*for (int i = 0; i < 256; i++)
         {
