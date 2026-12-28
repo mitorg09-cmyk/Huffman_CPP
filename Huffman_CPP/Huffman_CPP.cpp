@@ -101,7 +101,7 @@ int main(int argc, char* argv[])
         if (compressMode)
             compress(inpName, outName);
         else
-            decompress(outName, outName);
+            decompress(inpName, outName);
         /*for (int i = 0; i < 256; i++)
         {
             std::cout << (int)counTable[i] << "        " << (int)codeTable[i]._codeLen << "      " << codeTable[i]._code << "       " << (char)i << std::endl;
@@ -328,7 +328,7 @@ void decompress(const char *IFName, const char *OFName)
     unsigned char totalFileTailLen = 0;
 
     FILE* fp = fopen(IFName, "rb");
-    if (!fp) throw "fopen error from dcpmrs";
+    if (!fp) throw "I fopen error from dcpmrs";
 
     if (fread(codeTable, 8, 256, fp) < 256)
     {
@@ -411,7 +411,7 @@ void decompress(const char *IFName, const char *OFName)
     }
 
     FILE* ofp = fopen(OFName, "wb");
-    if (!ofp) throw "fopen error from dcpmrs";
+    if (!ofp) throw "O fopen error from dcpmrs";
 
     uint64_t totalBits;
     if (totalFileTailLen > 0) {
