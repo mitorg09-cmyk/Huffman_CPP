@@ -223,10 +223,11 @@ void compress(const char *inpFName, const char *_outFName) // считает ч�
     }
     for (int p = 0; p < 256; p++)
     {
-        if (codeTable[p]._code && codeTable[p]._codeLen)
+        if (codeTable[p]._codeLen)
         {
             unsigned char ch = (unsigned char)p;
-            if (fwrite(codeTable + p, sizeof(code), 1, outFp) != 1)
+            //std::cout << " char " << ch << std::endl;
+            if (fwrite(&(codeTable[p]), sizeof(code), 1, outFp) != 1)
             {
                 fclose(outFp);
                 throw "codeTable serialization failure";
@@ -325,11 +326,12 @@ void compress(const char *inpFName, const char *_outFName) // считает ч�
 
     totalBytes += totalTailBytes;
 
-    if (fseek(outFp, 256 * 8, SEEK_SET))
+    if (fseek(outFp, codeTableEffectiveLenth * 9 + 1, SEEK_SET))
     {
         fclose(outFp);
         throw "fseek error";
     }
+    //std::cout << " tot byts before " << totalBytes << std::endl;
     if (fwrite(&totalBytes, 8, 1, outFp) < 1)
     {
         fclose(outFp);
@@ -367,12 +369,13 @@ void decompress(const char *IFName, const char *OFName)
         fclose(fp);
         throw "codeTable read error";
     }
+    //std::cout << " effectlen " << (int)effectiveLen << std::endl; //DEBUG
 
     for (int p = 0; p < effectiveLen; p++)
     {
         code tmpCode = {};
         unsigned char ch = 0;
-        if (fread(&tmpCode, 8, 1, fp) != 1)
+        if (fread(&tmpCode, sizeof(code), 1, fp) != 1)
         {
             fclose(fp);
             throw "codeTable read error";
@@ -383,13 +386,21 @@ void decompress(const char *IFName, const char *OFName)
             throw "codeTable read error";
         }
         codeTable[ch] = tmpCode;
+        //std::cout << " char " << ch << " codelen " << (int)(tmpCode._codeLen) << std::endl;//DEBUG
     }
+
+    /*for (int i = 0; i < 256; i++)
+    {
+        std::cout << " codelen " << (int)(codeTable[i]._codeLen) << " char is " << (char)i << std::endl;
+
+    }*/
 
     if (fread(&totalBytes, 8, 1, fp) != 1)
     {
         fclose(fp);
         throw "totalBytes read error";
     }
+    //std::cout << " tot byts " << totalBytes << std::endl;
 
     if (fread(&totalFileTailLen, 1, 1, fp) != 1)
     {
